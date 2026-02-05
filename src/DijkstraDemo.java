@@ -1,0 +1,183 @@
+import javax.swing.*;
+import java.awt.*;
+
+public class DijkstraDemo extends JPanel{
+    //数据结构
+    private static final int MAX_V = 20;
+    private int n;
+    private int[][] graph = new int[MAX_V][MAX_V];
+    private int source;
+
+    //Dijkstra状态
+    private int[] dist = new int[MAX_V];
+    private boolean[] visited = new boolean[MAX_V];
+    private int currentStep = 0;
+    private boolean demoRunning = false;
+
+    //生成随机有向图
+    private void generateRandomGraph(){
+        n = (int)(Math.random()*(MAX_V - 2)) + 3;
+
+        //清空矩阵
+        for (int i = 0; i < MAX_V; i++){
+            java.util.Arrays.fill(graph[i],0);
+        }
+
+        //生成有向边
+        for (int i = 0; i < n; i++){
+            for (int j = 0; j < n; j++){
+                if (i !=j && Math.random() <= 0.3){
+                    graph[i][j] = (int)(Math.random() *20) + 1;
+                }
+            }
+        }
+
+        //随机源点
+        source = (int)(Math.random() * n);
+
+        //重置
+        demoRunning = false;
+        currentStep = 0;
+
+        //输出结果
+        System.out.println("\n 生成了" + n + "个顶点的随机有向图");
+        System.out.println("源点：" + source);
+        printGraph();
+    }
+
+    private void printGraph(){
+        System.out.println("邻接矩阵： ");
+        System.out.print(" ");
+        for (int j = 0; j < n; j++){
+            System.out.printf("%3d", j);
+        }
+        System.out.println();
+        for (int i = 0; i < n; i++) {
+            System.out.printf("%2d", i);
+            for (int j = 0; j < n; j++) {
+                System.out.printf("%3d", graph[i][j]);
+            }
+            System.out.println();
+        }
+    }
+
+    //初始化Dijkstra
+    public void startDemo(){
+        if (n == 0){
+            System.out.println("请先生成随机图！");
+            return;
+        }
+
+        //初始化距离模组
+        java.util.Arrays.fill(dist, Integer.MAX_VALUE/2);
+        java.util.Arrays.fill(visited, false);
+        dist[source] = 0;
+
+        demoRunning = true;
+        currentStep = 0;
+
+        System.out.println("开始演示，源点为 " + source);
+        printDistances();
+    }
+
+    private void printDistances(){
+        System.out.print("步骤" + currentStep + "：距离 = [");
+        for (int i = 0; i < n; i++){
+            if (dist[i] >= Integer.MAX_VALUE / 2){
+                System.out.print("∞");
+            }else {
+                System.out.printf("%2d", dist[i]);
+            }
+            if (i < n-1){
+                System.out.print("，");
+            }
+        }
+        System.out.println("]");
+    }
+
+    public  void  nextStep(){
+        if (!demoRunning || currentStep >= n){
+            if (currentStep >= n){
+                System.out.println("结束！");
+            }
+            return;
+        }
+
+        int u = -1;
+
+        //遍历所有顶点
+        for (int i = 0; i < n; i++){
+            if (!visited[i] && (u == -1 || dist[i] < dist[u])){//i未访问 或者 u还未被赋值或i的距离更短
+                u = i;
+            }
+        }
+
+        if (u == -1){
+            return;
+        }
+
+        //将选中的u标记为“已确定最短路径”
+        visited[u] = true;
+        System.out.println(" →选择顶点 " + u + "(当前最短距离 = " + dist[u] + ")");
+
+        //更新u的邻居
+        for (int v = 0; v < n; v++){
+            if (graph[u][v] > 0 && !visited[v]){//u到v有边且v没被确定
+                int newDist = dist[u] + graph[u][v];
+
+                if (newDist < dist[v]){
+                    dist[v] = newDist;
+
+                    System.out.println("更新：" + u + " → " + v + "新距离 = " + newDist);
+                }
+            }
+        }
+
+        currentStep++;
+        printDistances();
+    }
+
+    public static void main(String[] args){
+        JFrame frame = new JFrame("Dijkstra算法演示");
+
+        //绘制画板
+        DijkstraDemo panel = new DijkstraDemo();
+        JPanel controlPanel = new JPanel();
+        controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS)); // 垂直排列
+
+        //绘制按钮
+        JButton generate = new JButton("生成随机图");
+        JButton start = new JButton("开始演示");
+        JButton next = new JButton("下一步");
+
+        //添加按钮
+        controlPanel.add(generate);
+        controlPanel.add(Box.createVerticalStrut(10));
+        controlPanel.add(start);
+        controlPanel.add(Box.createVerticalStrut(10));
+        controlPanel.add(next);
+
+        //布局主窗口
+        frame.setLayout(new BorderLayout());
+        frame.add(panel, BorderLayout.CENTER);
+        frame.add(controlPanel, BorderLayout.WEST);
+
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);//终止程序
+        frame.pack();//自动调整大小以包裹组件
+        frame.setVisible(true);
+
+        //按钮绑定
+        generate.addActionListener(e -> {
+            panel.generateRandomGraph();
+        });
+
+        start.addActionListener(e -> {
+            panel.startDemo();
+        });
+
+        next.addActionListener(e -> {
+            panel.nextStep();
+        });
+    }
+}
+
