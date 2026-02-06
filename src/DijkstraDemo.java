@@ -14,6 +14,8 @@ public class DijkstraDemo extends JPanel{
     private int currentStep = 0;
     private boolean demoRunning = false;
 
+    private Point[] positions = new Point[MAX_V];
+
     //生成随机有向图
     private void generateRandomGraph(){
         n = (int)(Math.random()*(MAX_V - 2)) + 3;
@@ -135,6 +137,28 @@ public class DijkstraDemo extends JPanel{
 
         currentStep++;
         printDistances();
+    }
+
+    //计算点的位置
+    private void calcPositions(){
+        int cx = 400, cy = 250;
+        int r = Math.min(180,35*n);
+
+        //将点均匀分布在圆周上
+        for (int i = 0; i < n; i++){
+            //从顶部（-Π/2）开始顺时针排列
+            double angle = 2 * Math.PI * i / n - Math.PI / 2;
+            int x = cx + (int)(r * Math.cos(angle));
+            int y = cy + (int)(r * Math.sin(angle));
+
+            positions[i] = new Point(x,y);
+        }
+    }
+
+    //绘图
+    @Override
+    protected void paintComponent(Graphics g){
+
     }
 
     public static void main(String[] args){
