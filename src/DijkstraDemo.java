@@ -28,7 +28,7 @@ public class DijkstraDemo extends JPanel{
         //生成有向边
         for (int i = 0; i < n; i++){
             for (int j = 0; j < n; j++){
-                if (i !=j && Math.random() <= 0.3){
+                if (i !=j && Math.random() <= 0.15){
                     graph[i][j] = (int)(Math.random() *20) + 1;
                 }
             }
@@ -45,6 +45,8 @@ public class DijkstraDemo extends JPanel{
         System.out.println("\n 生成了" + n + "个顶点的随机有向图");
         System.out.println("源点：" + source);
         printGraph();
+        calcPositions();
+        repaint();
     }
 
     private void printGraph(){
@@ -80,6 +82,7 @@ public class DijkstraDemo extends JPanel{
 
         System.out.println("开始演示，源点为 " + source);
         printDistances();
+        repaint();
     }
 
     private void printDistances(){
@@ -97,7 +100,7 @@ public class DijkstraDemo extends JPanel{
         System.out.println("]");
     }
 
-    public  void  nextStep(){
+    public  void nextStep(){
         if (!demoRunning || currentStep >= n){
             if (currentStep >= n){
                 System.out.println("结束！");
@@ -137,6 +140,7 @@ public class DijkstraDemo extends JPanel{
 
         currentStep++;
         printDistances();
+        repaint();
     }
 
     //计算点的位置
@@ -158,7 +162,67 @@ public class DijkstraDemo extends JPanel{
     //绘图
     @Override
     protected void paintComponent(Graphics g){
+        super.paintComponent(g);
 
+        Graphics2D g2d = (Graphics2D) g;
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        //如果还没生成图，则提示
+        if (n == 0){
+            g2d.drawString("点击“生成随机图”开始", 300, 250);
+            return;
+        }
+
+        g2d.setColor(Color.LIGHT_GRAY);//浅灰色
+        for (int u = 0; u < n; u++){
+            for (int v = 0; v < n; v++){
+                if (graph[u][v] > 0){
+                    g2d.drawLine(
+                            positions[u].x,positions[u].y,
+                            positions[v].x,positions[v].y
+                    );
+
+                    g2d.setColor(Color.BLACK);//权值位黑色
+                    g2d.drawString(
+                            String.valueOf(graph[u][v]),
+                            (positions[u].x + positions[v].x) / 2,
+                            (positions[u].y + positions[v].y) / 2
+                    );
+
+                    g2d.setColor(Color.LIGHT_GRAY);//恢复颜色
+                }
+            }
+        }
+
+        //画顶点
+        for (int i = 0; i < n; i++){
+            if (visited[i]){
+                g2d.setColor(new Color(0, 100, 0));
+            }else if (dist[i] < Integer.MAX_VALUE / 2){
+                g2d.setColor(Color.ORANGE);
+            }else{
+                g2d.setColor(Color.GRAY);
+            }
+
+            g2d.fillOval(positions[i].x - 15, positions[i].y - 15, 30, 30);
+            //画边框
+            g2d.setColor(Color.BLACK);
+            g2d.drawOval(positions[i].x - 15, positions[i].y - 15, 30, 30);
+            //画编号
+            g2d.setColor(Color.WHITE);
+            g2d.drawString(
+                    String.valueOf(i),
+                    positions[i].x -4,
+                    positions[i].y +5
+            );
+        }
+
+        //左上角显示源点合当前步骤
+        g2d.setColor(Color.BLUE);
+        g2d.drawString(
+                "源点：" + source + " | 步骤：" + currentStep + "/" + n,
+                20, 30
+        );
     }
 
     public static void main(String[] args){
@@ -166,6 +230,8 @@ public class DijkstraDemo extends JPanel{
 
         //绘制画板
         DijkstraDemo panel = new DijkstraDemo();
+        panel.setPreferredSize(new Dimension(800,600));
+
         JPanel controlPanel = new JPanel();
         controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS)); // 垂直排列
 
