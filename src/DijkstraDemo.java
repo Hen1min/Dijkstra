@@ -232,8 +232,11 @@ public class DijkstraDemo extends JPanel{
         DijkstraDemo panel = new DijkstraDemo();
         panel.setPreferredSize(new Dimension(800,600));
 
-        JPanel controlPanel = new JPanel();
-        controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS)); // 垂直排列
+        JPanel controlPanel = new JPanel(new GridBagLayout());
+        GridBagConstraints center = new GridBagConstraints();
+        center.insets= new Insets(10, 10, 10, 10);
+        center.anchor = GridBagConstraints.CENTER;
+        center.gridx = 0;
 
         //绘制按钮
         JButton generate = new JButton("生成随机图");
@@ -241,11 +244,13 @@ public class DijkstraDemo extends JPanel{
         JButton next = new JButton("下一步");
 
         //添加按钮
-        controlPanel.add(generate);
-        controlPanel.add(Box.createVerticalStrut(10));
-        controlPanel.add(start);
-        controlPanel.add(Box.createVerticalStrut(10));
-        controlPanel.add(next);
+        //能够居中
+        center.gridy = 0;
+        controlPanel.add(generate, center);
+        center.gridy = 1;
+        controlPanel.add(start, center);
+        center.gridy = 2;
+        controlPanel.add(next,center);
 
         //布局主窗口
         frame.setLayout(new BorderLayout());
@@ -254,6 +259,7 @@ public class DijkstraDemo extends JPanel{
 
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);//终止程序
         frame.pack();//自动调整大小以包裹组件
+        frame.setLocationRelativeTo(null);//让窗口在屏幕中央打开
         frame.setVisible(true);
 
         //按钮绑定
