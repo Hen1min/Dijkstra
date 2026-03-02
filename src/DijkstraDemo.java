@@ -1,56 +1,110 @@
 import javax.swing.*;
+import javax.swing.event.ChangeEvent;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.geom.Path2D;
+import java.util.Arrays;
 
 public class DijkstraDemo extends JPanel{
-    //数据结构
-    private static final int MAX_V = 20;
+    // Data structures (dynamically sized)
     private int n;
-    private int[][] graph = new int[MAX_V][MAX_V];
+    private int[][] graph;
     private int source;
 
-    //Dijkstra状态
-    private int[] dist = new int[MAX_V];
-    private boolean[] visited = new boolean[MAX_V];
+    // Dijkstra state
+    private int[] dist;
+    private boolean[] visited;
     private int currentStep = 0;
     private boolean demoRunning = false;
 
-    private Point[] positions = new Point[MAX_V];
+    private Point[] positions;
 
-    //生成随机有向图
-    private void generateRandomGraph(){
-        n = (int)(Math.random()*(MAX_V - 2)) + 3;
+    // UI controls
+    private final JTextArea infoArea = new JTextArea();
+    private final JToggleButton autoPlayButton = new JToggleButton("▶ Auto");
+    private final JSlider speedSlider = new JSlider(100, 2000, 800);
+    private final Timer autoTimer;
 
-        //清空矩阵
-        for (int i = 0; i < MAX_V; i++){
-            java.util.Arrays.fill(graph[i],0);
-        }
+    public DijkstraDemo(){
+        setPreferredSize(new Dimension(800,600));
+        setBackground(Color.WHITE);
+        setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        infoArea.setEditable(false);
+        infoArea.setFont(new Font("Consolas", Font.PLAIN, 12));
+        infoArea.setBackground(new Color(250,250,250));
+        infoArea.setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
 
-        //生成有向边
+        autoTimer = new Timer(speedSlider.getValue(), e -> nextStep());
+        speedSlider.addChangeListener((ChangeEvent e) -> {
+            int d = speedSlider.getValue();
+            autoTimer.setDelay(d);
+        });
+
+        autoPlayButton.addActionListener((ActionEvent e) -> {
+            if (autoPlayButton.isSelected()){
+                autoPlayButton.setText("⏸ Pause");
+                if (!demoRunning) startDemo();
+                autoTimer.start();
+            }else{
+                autoPlayButton.setText("▶ Auto");
+                autoTimer.stop();
+            }
+        });
+
+        // initial empty state
+        n = 0;
+        graph = new int[0][0];
+        dist = new int[0];
+        visited = new boolean[0];
+        positions = new Point[0];
+        updateInfoArea();
+    }
+
+    // Generate a random directed graph with specified vertex count
+    private void generateRandomGraph(int vertexCount){
+        n = Math.max(1, vertexCount);
+
+        graph = new int[n][n];
+        dist = new int[n];
+        visited = new boolean[n];
+        positions = new Point[n];
+
+        // generate directed edges
         for (int i = 0; i < n; i++){
             for (int j = 0; j < n; j++){
-                if (i !=j && Math.random() <= 0.15){
-                    graph[i][j] = (int)(Math.random() *20) + 1;
+                if (i != j && Math.random() <= 0.18){
+                    graph[i][j] = (int)(Math.random() * 20) + 1;
                 }
             }
         }
 
-        //随机源点
+        // random source vertex
         source = (int)(Math.random() * n);
 
-        //重置
+        // reset state (so UI doesn't keep previous colors)
         demoRunning = false;
         currentStep = 0;
+        Arrays.fill(dist, Integer.MAX_VALUE / 2);
+        Arrays.fill(visited, false);
 
-        //输出结果
-        System.out.println("\n 生成了" + n + "个顶点的随机有向图");
-        System.out.println("源点：" + source);
-        printGraph();
+        // stop autoplay if it was running
+        autoTimer.stop();
+        autoPlayButton.setSelected(false);
+        autoPlayButton.setText("▶ Auto");
+
         calcPositions();
+        updateInfoArea();
         repaint();
+
+        // keep console output for debugging
+        System.out.println("\nGenerated random directed graph with " + n + " vertices");
+        System.out.println("Source: " + source);
+        printGraph();
     }
 
+    // Print adjacency matrix (console)
     private void printGraph(){
-        System.out.println("邻接矩阵： ");
+        System.out.println("Adjacency matrix:");
         System.out.print(" ");
         for (int j = 0; j < n; j++){
             System.out.printf("%3d", j);
@@ -65,28 +119,26 @@ public class DijkstraDemo extends JPanel{
         }
     }
 
-    //初始化Dijkstra
+    // Initialize Dijkstra
     public void startDemo(){
         if (n == 0){
-            System.out.println("请先生成随机图！");
+            System.out.println("Please generate a graph first!");
             return;
         }
 
-        //初始化距离模组
-        java.util.Arrays.fill(dist, Integer.MAX_VALUE/2);
-        java.util.Arrays.fill(visited, false);
+        Arrays.fill(dist, Integer.MAX_VALUE/2);
+        Arrays.fill(visited, false);
         dist[source] = 0;
 
         demoRunning = true;
         currentStep = 0;
 
-        System.out.println("开始演示，源点为 " + source);
-        printDistances();
+        updateInfoArea();
         repaint();
     }
 
     private void printDistances(){
-        System.out.print("步骤" + currentStep + "：距离 = [");
+        System.out.print("Step " + currentStep + ": distances = [");
         for (int i = 0; i < n; i++){
             if (dist[i] >= Integer.MAX_VALUE / 2){
                 System.out.print("∞");
@@ -94,186 +146,292 @@ public class DijkstraDemo extends JPanel{
                 System.out.printf("%2d", dist[i]);
             }
             if (i < n-1){
-                System.out.print("，");
+                System.out.print(", ");
             }
         }
         System.out.println("]");
     }
 
-    public  void nextStep(){
+    public void nextStep(){
         if (!demoRunning || currentStep >= n){
             if (currentStep >= n){
-                System.out.println("结束！");
+                System.out.println("Finished!");
+                autoPlayButton.setSelected(false);
+                autoPlayButton.setText("▶ Auto");
+                autoTimer.stop();
             }
             return;
         }
 
         int u = -1;
-
-        //遍历所有顶点
         for (int i = 0; i < n; i++){
-            if (!visited[i] && (u == -1 || dist[i] < dist[u])){//i未访问 或者 u还未被赋值或i的距离更短
+            if (!visited[i] && (u == -1 || dist[i] < dist[u])){
                 u = i;
             }
         }
 
         if (u == -1){
+            currentStep = n; // force end
+            updateInfoArea();
+            repaint();
             return;
         }
 
-        //将选中的u标记为“已确定最短路径”
         visited[u] = true;
-        System.out.println(" →选择顶点 " + u + "(当前最短距离 = " + dist[u] + ")");
+        System.out.println("Selected vertex " + u + " (current shortest distance = " + dist[u] + ")");
 
-        //更新u的邻居
         for (int v = 0; v < n; v++){
-            if (graph[u][v] > 0 && !visited[v]){//u到v有边且v没被确定
+            if (graph[u][v] > 0 && !visited[v]){
                 int newDist = dist[u] + graph[u][v];
-
                 if (newDist < dist[v]){
                     dist[v] = newDist;
-
-                    System.out.println("更新：" + u + " → " + v + "新距离 = " + newDist);
+                    System.out.println("Update: " + u + " -> " + v + " new distance = " + newDist);
                 }
             }
         }
 
         currentStep++;
         printDistances();
+        updateInfoArea();
         repaint();
     }
 
-    //计算点的位置
+    // compute vertex positions (centered in the drawing canvas)
     private void calcPositions(){
-        int cx = 400, cy = 250;
-        int r = Math.min(180,35*n);
+        if (n <= 0) return;
 
-        //将点均匀分布在圆周上
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        int cx = w / 2;
+        int cy = h / 2;
+
+        // leave some padding so nodes/labels don't go outside
+        int margin = 70;
+        int r = Math.max(80, Math.min(w, h) / 2 - margin);
+
         for (int i = 0; i < n; i++){
-            //从顶部（-Π/2）开始顺时针排列
             double angle = 2 * Math.PI * i / n - Math.PI / 2;
             int x = cx + (int)(r * Math.cos(angle));
             int y = cy + (int)(r * Math.sin(angle));
-
             positions[i] = new Point(x,y);
         }
     }
 
-    //绘图
+    // update right-side info area
+    private void updateInfoArea(){
+        StringBuilder sb = new StringBuilder();
+        sb.append("Source: ").append(n>0?source:"-").append("\n");
+        sb.append("Step: ").append(currentStep).append("/").append(n).append("\n\n");
+        sb.append(String.format("%-6s %-8s %s\n", "Vertex", "Distance", "Status"));
+        for (int i = 0; i < n; i++){
+            String d = dist.length == 0 || dist[i] >= Integer.MAX_VALUE/2 ? "∞" : String.valueOf(dist[i]);
+            String st = (visited.length != 0 && visited[i]) ? "Finalized" : ((dist.length != 0 && dist[i] < Integer.MAX_VALUE/2) ? "Reachable" : "Unknown");
+            sb.append(String.format("%-6d %-8s %s\n", i, d, st));
+        }
+        infoArea.setText(sb.toString());
+    }
+
+    // draw an arrow from a to b
+    private void drawArrow(Graphics2D g2d, Point a, Point b){
+        // shorten the line at both ends to avoid overlapping node circles
+        double dx = b.x - a.x, dy = b.y - a.y;
+        double distAB = Math.hypot(dx, dy);
+        if (distAB < 1) return;
+        double offset = 18; // node radius + margin
+        double sx = a.x + dx * (offset / distAB);
+        double sy = a.y + dy * (offset / distAB);
+        double ex = b.x - dx * (offset / distAB);
+        double ey = b.y - dy * (offset / distAB);
+
+        g2d.drawLine((int)sx, (int)sy, (int)ex, (int)ey);
+
+        double angle = Math.atan2(ey - sy, ex - sx);
+        double ah = 10; // arrowhead size
+        Path2D.Double path = new Path2D.Double();
+        path.moveTo(ex, ey);
+        path.lineTo(ex - ah * Math.cos(angle - Math.PI / 7), ey - ah * Math.sin(angle - Math.PI / 7));
+        path.lineTo(ex - ah * Math.cos(angle + Math.PI / 7), ey - ah * Math.sin(angle + Math.PI / 7));
+        path.closePath();
+        g2d.fill(path);
+    }
+
+    // painting
     @Override
     protected void paintComponent(Graphics g){
         super.paintComponent(g);
 
+        // keep layout centered even after window resize
+        if (n > 0 && positions != null && positions.length == n) {
+            calcPositions();
+        }
+
         Graphics2D g2d = (Graphics2D) g;
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        //如果还没生成图，则提示
+        // background gradient
+        int w = getWidth(), h = getHeight();
+        GradientPaint gp = new GradientPaint(0,0,new Color(245,250,255), 0,h,new Color(220,230,250));
+        g2d.setPaint(gp);
+        g2d.fillRect(0,0,w,h);
+
         if (n == 0){
-            g2d.drawString("点击“生成随机图”开始", 300, 250);
+            g2d.setColor(new Color(60,60,60));
+            g2d.setFont(getFont().deriveFont(Font.BOLD, 18f));
+
+            String msg = "Click \"Generate Graph\" to start the Dijkstra demo";
+            FontMetrics fm = g2d.getFontMetrics();
+            int x = (w - fm.stringWidth(msg)) / 2;
+            int y = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g2d.drawString(msg, Math.max(10, x), y);
             return;
         }
 
-        g2d.setColor(Color.LIGHT_GRAY);//浅灰色
+        // draw directed edges (lines + arrowheads)
+        g2d.setStroke(new BasicStroke(2f));
         for (int u = 0; u < n; u++){
             for (int v = 0; v < n; v++){
                 if (graph[u][v] > 0){
-                    g2d.drawLine(
-                            positions[u].x,positions[u].y,
-                            positions[v].x,positions[v].y
-                    );
+                    // edge color
+                    g2d.setColor(new Color(180,180,180,200));
+                    drawArrow(g2d, positions[u], positions[v]);
 
-                    g2d.setColor(Color.BLACK);//权值位黑色
-                    g2d.drawString(
-                            String.valueOf(graph[u][v]),
-                            (positions[u].x + positions[v].x) / 2,
-                            (positions[u].y + positions[v].y) / 2
-                    );
-
-                    g2d.setColor(Color.LIGHT_GRAY);//恢复颜色
+                    // weight label (with small background) at middle
+                    int mx = (positions[u].x + positions[v].x) / 2;
+                    int my = (positions[u].y + positions[v].y) / 2;
+                    String wtxt = String.valueOf(graph[u][v]);
+                    FontMetrics fm = g2d.getFontMetrics();
+                    int tw = fm.stringWidth(wtxt) + 8;
+                    int th = fm.getHeight() - 2;
+                    g2d.setColor(new Color(255,255,240,220));
+                    g2d.fillRoundRect(mx - tw/2, my - th/2, tw, th, 8, 8);
+                    g2d.setColor(Color.DARK_GRAY);
+                    g2d.drawRoundRect(mx - tw/2, my - th/2, tw, th, 8, 8);
+                    g2d.drawString(wtxt, mx - fm.stringWidth(wtxt)/2, my + fm.getAscent()/2 - 2);
                 }
             }
         }
 
-        //画顶点
+        // draw vertices (shadow -> fill -> border -> id)
         for (int i = 0; i < n; i++){
+            Point p = positions[i];
+            // shadow
+            g2d.setColor(new Color(0,0,0,40));
+            g2d.fillOval(p.x - 13, p.y - 10, 30, 18);
+
+            // color by state
             if (visited[i]){
-                g2d.setColor(new Color(0, 100, 0));
+                g2d.setColor(new Color(0,120,0));
             }else if (dist[i] < Integer.MAX_VALUE / 2){
-                g2d.setColor(Color.ORANGE);
+                g2d.setColor(new Color(255,165,0));
             }else{
-                g2d.setColor(Color.GRAY);
+                g2d.setColor(new Color(160,160,160));
             }
 
-            g2d.fillOval(positions[i].x - 15, positions[i].y - 15, 30, 30);
-            //画边框
+            g2d.fillOval(p.x - 15, p.y - 15, 30, 30);
+
+            // border
             g2d.setColor(Color.BLACK);
-            g2d.drawOval(positions[i].x - 15, positions[i].y - 15, 30, 30);
-            //画编号
+            g2d.setStroke(new BasicStroke(1.5f));
+            g2d.drawOval(p.x - 15, p.y - 15, 30, 30);
+
+            // id text
             g2d.setColor(Color.WHITE);
-            g2d.drawString(
-                    String.valueOf(i),
-                    positions[i].x -4,
-                    positions[i].y +5
-            );
+            g2d.setFont(getFont().deriveFont(Font.BOLD, 12f));
+            FontMetrics fm = g2d.getFontMetrics();
+            String id = String.valueOf(i);
+            g2d.drawString(id, p.x - fm.stringWidth(id)/2, p.y + fm.getAscent()/2 - 2);
         }
 
-        //左上角显示源点合当前步骤
-        g2d.setColor(Color.BLUE);
-        g2d.drawString(
-                "源点：" + source + " | 步骤：" + currentStep + "/" + n,
-                20, 30
-        );
+        // top-left info
+        g2d.setFont(getFont().deriveFont(Font.PLAIN, 13f));
+        g2d.setColor(new Color(30,60,120));
+        g2d.drawString("Source: " + source + "   Step: " + currentStep + " / " + n, 18, 28);
     }
 
+    // UI entry point
     public static void main(String[] args){
-        JFrame frame = new JFrame("Dijkstra算法演示");
-
-        //绘制画板
+        JFrame frame = new JFrame("Dijkstra Demo");
         DijkstraDemo panel = new DijkstraDemo();
-        panel.setPreferredSize(new Dimension(800,600));
 
-        JPanel controlPanel = new JPanel(new GridBagLayout());
-        GridBagConstraints center = new GridBagConstraints();
-        center.insets= new Insets(10, 10, 10, 10);
-        center.anchor = GridBagConstraints.CENTER;
-        center.gridx = 0;
+        // bottom toolbar
+        JPanel toolBar = new JPanel();
+        toolBar.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 8));
 
-        //绘制按钮
-        JButton generate = new JButton("生成随机图");
-        JButton start = new JButton("开始演示");
-        JButton next = new JButton("下一步");
+        // vertex count input (no upper cap)
+        toolBar.add(new JLabel("Vertices:"));
+        SpinnerNumberModel model = new SpinnerNumberModel(6, 1, Integer.MAX_VALUE, 1);
+        JSpinner vertexSpinner = new JSpinner(model);
+        ((JSpinner.DefaultEditor) vertexSpinner.getEditor()).getTextField().setColumns(6);
+        toolBar.add(vertexSpinner);
 
-        //添加按钮
-        //能够居中
-        center.gridy = 0;
-        controlPanel.add(generate, center);
-        center.gridy = 1;
-        controlPanel.add(start, center);
-        center.gridy = 2;
-        controlPanel.add(next,center);
+        JButton generate = new JButton("✚ Generate Graph");
+        JButton start = new JButton("▶ Start");
+        JButton next = new JButton("➡ Next");
+        JButton stop = new JButton("⏹ Stop");
+        JButton reset = new JButton("↺ Reset");
+        toolBar.add(generate);
+        toolBar.add(start);
+        toolBar.add(next);
+        toolBar.add(stop);
+        toolBar.add(panel.autoPlayButton);
+        toolBar.add(new JLabel("Speed:"));
+        panel.speedSlider.setPreferredSize(new Dimension(160,20));
+        toolBar.add(panel.speedSlider);
+        toolBar.add(reset);
 
-        //布局主窗口
-        frame.setLayout(new BorderLayout());
-        frame.add(panel, BorderLayout.CENTER);
-        frame.add(controlPanel, BorderLayout.WEST);
+        // right info panel
+        JPanel right = new JPanel(new BorderLayout());
+        right.setMinimumSize(new Dimension(180, 0));
+        right.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder("Info"),
+                BorderFactory.createEmptyBorder(6,6,6,6)
+        ));
+        right.add(new JScrollPane(panel.infoArea), BorderLayout.CENTER);
 
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);//终止程序
-        frame.pack();//自动调整大小以包裹组件
-        frame.setLocationRelativeTo(null);//让窗口在屏幕中央打开
+        // split pane: adjustable widths between canvas and info
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panel, right);
+        splitPane.setResizeWeight(1.0); // give extra space to the canvas
+        splitPane.setOneTouchExpandable(true);
+        splitPane.setDividerSize(10);
+        splitPane.setDividerLocation(800); // initial divider position
+
+        // main frame layout
+        frame.setLayout(new BorderLayout(8,8));
+        frame.add(splitPane, BorderLayout.CENTER);
+        frame.add(toolBar, BorderLayout.SOUTH);
+
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.pack();
+        frame.setLocationRelativeTo(null);
         frame.setVisible(true);
 
-        //按钮绑定
+        // bind events
         generate.addActionListener(e -> {
-            panel.generateRandomGraph();
+            int vertices = (Integer) vertexSpinner.getValue();
+            panel.generateRandomGraph(vertices);
         });
-
-        start.addActionListener(e -> {
-            panel.startDemo();
+        start.addActionListener(e -> panel.startDemo());
+        next.addActionListener(e -> panel.nextStep());
+        stop.addActionListener(e -> {
+            panel.demoRunning = false;
+            panel.autoTimer.stop();
+            panel.autoPlayButton.setSelected(false);
+            panel.autoPlayButton.setText("▶ Auto");
+            panel.updateInfoArea();
+            panel.repaint();
         });
-
-        next.addActionListener(e -> {
-            panel.nextStep();
+        reset.addActionListener(e -> {
+            panel.demoRunning = false;
+            panel.currentStep = 0;
+            Arrays.fill(panel.dist, Integer.MAX_VALUE/2);
+            Arrays.fill(panel.visited, false);
+            panel.updateInfoArea();
+            panel.repaint();
+            panel.autoPlayButton.setSelected(false);
+            panel.autoPlayButton.setText("▶ Auto");
+            panel.autoTimer.stop();
         });
     }
 }
-
