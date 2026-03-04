@@ -60,6 +60,9 @@ public class DijkstraDemo extends JPanel{
     }
 
     public void prevStep(){
+        // If demo isn't running, we don't allow undo navigation.
+        if (!demoRunning) return;
+
         if (history.size() <= 1) {
             // nothing to undo (we always keep the current snapshot)
             return;
@@ -80,6 +83,21 @@ public class DijkstraDemo extends JPanel{
     private final JToggleButton autoPlayButton = new JToggleButton("▶ Auto");
     private final JSlider speedSlider = new JSlider(100, 2000, 800);
     private final Timer autoTimer;
+
+    // Toolbar buttons (wired in main)
+    private JButton prevButton;
+    private JButton nextButton;
+    private JButton startButton;
+    private JButton generateButton;
+    private JButton stopButton;
+    private JButton resetButton;
+
+    private void setNavEnabled(boolean enabled) {
+        if (prevButton != null) prevButton.setEnabled(enabled);
+        if (nextButton != null) nextButton.setEnabled(enabled);
+        if (autoPlayButton != null) autoPlayButton.setEnabled(enabled);
+        if (speedSlider != null) speedSlider.setEnabled(enabled);
+    }
 
     public DijkstraDemo(){
         setPreferredSize(new Dimension(800,600));
@@ -126,11 +144,21 @@ public class DijkstraDemo extends JPanel{
         visited = new boolean[n];
         positions = new Point[n];
 
-        // generate directed edges
+        // generate strictly one-direction edges
+        // We iterate unordered pairs (i < j). For each pair we either add no edge, or add exactly one directed edge.
+        // Density note: previously each direction existed with probability p=0.18 independently.
+        // Probability that at least one edge existed between i and j was 1-(1-p)^2 ≈ 0.3276.
+        // We use pairP ≈ 0.33 so the overall number of connections stays similar.
+        double pairP = 0.33;
         for (int i = 0; i < n; i++){
-            for (int j = 0; j < n; j++){
-                if (i != j && Math.random() <= 0.18){
-                    graph[i][j] = (int)(Math.random() * 20) + 1;
+            for (int j = i + 1; j < n; j++){
+                if (Math.random() <= pairP){
+                    int w = (int)(Math.random() * 20) + 1;
+                    if (Math.random() < 0.5){
+                        graph[i][j] = w; // i -> j
+                    }else{
+                        graph[j][i] = w; // j -> i
+                    }
                 }
             }
         }
@@ -191,6 +219,7 @@ public class DijkstraDemo extends JPanel{
         demoRunning = true;
         currentStep = 0;
 
+        setNavEnabled(true);
         clearHistoryAndSnapCurrent();
         updateInfoArea();
         repaint();
@@ -218,6 +247,7 @@ public class DijkstraDemo extends JPanel{
                 autoPlayButton.setSelected(false);
                 autoPlayButton.setText("▶ Auto");
                 autoTimer.stop();
+                // keep navigation enabled so user can still Prev after finishing
             }
             return;
         }
@@ -433,6 +463,18 @@ public class DijkstraDemo extends JPanel{
         JButton next = new JButton("➡ Next");
         JButton stop = new JButton("⏹ Stop");
         JButton reset = new JButton("↺ Reset");
+
+        // Expose buttons to panel so it can enable/disable them consistently
+        panel.generateButton = generate;
+        panel.startButton = start;
+        panel.prevButton = prev;
+        panel.nextButton = next;
+        panel.stopButton = stop;
+        panel.resetButton = reset;
+
+        // On initial screen (no graph), navigation should be disabled
+        panel.setNavEnabled(false);
+
         toolBar.add(generate);
         toolBar.add(start);
         toolBar.add(prev);
@@ -474,15 +516,22 @@ public class DijkstraDemo extends JPanel{
         generate.addActionListener(e -> {
             int vertices = (Integer) vertexSpinner.getValue();
             panel.generateRandomGraph(vertices);
+            // after generating a graph, allow stepping controls (but demo isn't started yet)
+            panel.setNavEnabled(true);
         });
         start.addActionListener(e -> panel.startDemo());
         prev.addActionListener(e -> panel.prevStep());
         next.addActionListener(e -> panel.nextStep());
         stop.addActionListener(e -> {
+            // Hard stop: stop autoplay + lock navigation + clear undo history
             panel.demoRunning = false;
             panel.autoTimer.stop();
             panel.autoPlayButton.setSelected(false);
             panel.autoPlayButton.setText("▶ Auto");
+
+            panel.clearHistoryAndSnapCurrent();
+            panel.setNavEnabled(false);
+
             panel.updateInfoArea();
             panel.repaint();
         });
@@ -497,6 +546,9 @@ public class DijkstraDemo extends JPanel{
             panel.autoPlayButton.setSelected(false);
             panel.autoPlayButton.setText("▶ Auto");
             panel.autoTimer.stop();
+
+            // After reset, user can start/step again.
+            panel.setNavEnabled(true);
         });
     }
 }
