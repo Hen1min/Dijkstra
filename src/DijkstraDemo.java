@@ -4,6 +4,8 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.geom.Path2D;
 import java.util.Arrays;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 public class DijkstraDemo extends JPanel{
     // Data structures (dynamically sized)
@@ -18,6 +20,60 @@ public class DijkstraDemo extends JPanel{
     private boolean demoRunning = false;
 
     private Point[] positions;
+
+    // --- Undo snapshots ---
+    private static final class DemoSnapshot {
+        final int currentStep;
+        final boolean demoRunning;
+        final int[] dist;
+        final boolean[] visited;
+
+        DemoSnapshot(int currentStep, boolean demoRunning, int[] dist, boolean[] visited) {
+            this.currentStep = currentStep;
+            this.demoRunning = demoRunning;
+            this.dist = dist;
+            this.visited = visited;
+        }
+    }
+
+    // Keep a history of states so we can go back (top = latest).
+    private final Deque<DemoSnapshot> history = new ArrayDeque<>();
+
+    private void pushSnapshot() {
+        if (dist == null || visited == null) return;
+        history.push(new DemoSnapshot(currentStep, demoRunning, Arrays.copyOf(dist, dist.length), Arrays.copyOf(visited, visited.length)));
+    }
+
+    private void clearHistoryAndSnapCurrent() {
+        history.clear();
+        pushSnapshot();
+    }
+
+    private void restoreSnapshot(DemoSnapshot s) {
+        if (s == null) return;
+        currentStep = s.currentStep;
+        demoRunning = s.demoRunning;
+        dist = Arrays.copyOf(s.dist, s.dist.length);
+        visited = Arrays.copyOf(s.visited, s.visited.length);
+        updateInfoArea();
+        repaint();
+    }
+
+    public void prevStep(){
+        if (history.size() <= 1) {
+            // nothing to undo (we always keep the current snapshot)
+            return;
+        }
+
+        // Pause autoplay when user manually undoes.
+        autoTimer.stop();
+        autoPlayButton.setSelected(false);
+        autoPlayButton.setText("▶ Auto");
+
+        // Discard current snapshot and restore previous.
+        history.pop();
+        restoreSnapshot(history.peek());
+    }
 
     // UI controls
     private final JTextArea infoArea = new JTextArea();
@@ -57,6 +113,7 @@ public class DijkstraDemo extends JPanel{
         dist = new int[0];
         visited = new boolean[0];
         positions = new Point[0];
+        clearHistoryAndSnapCurrent();
         updateInfoArea();
     }
 
@@ -93,6 +150,7 @@ public class DijkstraDemo extends JPanel{
         autoPlayButton.setText("▶ Auto");
 
         calcPositions();
+        clearHistoryAndSnapCurrent();
         updateInfoArea();
         repaint();
 
@@ -133,6 +191,7 @@ public class DijkstraDemo extends JPanel{
         demoRunning = true;
         currentStep = 0;
 
+        clearHistoryAndSnapCurrent();
         updateInfoArea();
         repaint();
     }
@@ -172,6 +231,7 @@ public class DijkstraDemo extends JPanel{
 
         if (u == -1){
             currentStep = n; // force end
+            pushSnapshot();
             updateInfoArea();
             repaint();
             return;
@@ -192,6 +252,7 @@ public class DijkstraDemo extends JPanel{
 
         currentStep++;
         printDistances();
+        pushSnapshot();
         updateInfoArea();
         repaint();
     }
@@ -368,11 +429,13 @@ public class DijkstraDemo extends JPanel{
 
         JButton generate = new JButton("✚ Generate Graph");
         JButton start = new JButton("▶ Start");
+        JButton prev = new JButton("⬅ Prev");
         JButton next = new JButton("➡ Next");
         JButton stop = new JButton("⏹ Stop");
         JButton reset = new JButton("↺ Reset");
         toolBar.add(generate);
         toolBar.add(start);
+        toolBar.add(prev);
         toolBar.add(next);
         toolBar.add(stop);
         toolBar.add(panel.autoPlayButton);
@@ -413,6 +476,7 @@ public class DijkstraDemo extends JPanel{
             panel.generateRandomGraph(vertices);
         });
         start.addActionListener(e -> panel.startDemo());
+        prev.addActionListener(e -> panel.prevStep());
         next.addActionListener(e -> panel.nextStep());
         stop.addActionListener(e -> {
             panel.demoRunning = false;
@@ -427,6 +491,7 @@ public class DijkstraDemo extends JPanel{
             panel.currentStep = 0;
             Arrays.fill(panel.dist, Integer.MAX_VALUE/2);
             Arrays.fill(panel.visited, false);
+            panel.clearHistoryAndSnapCurrent();
             panel.updateInfoArea();
             panel.repaint();
             panel.autoPlayButton.setSelected(false);
