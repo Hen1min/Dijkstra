@@ -1,6 +1,6 @@
 param(
   [string]$AppName = "DijkstraDemo",
-  [string]$MainClass = "DijkstraDemo",
+  [string]$MainClass = "DijkstraApp",
   [string]$SrcDir = "src",
   [string]$OutDir = "dist",
   [string]$ShortPkgRoot = "C:\\jpkg",
